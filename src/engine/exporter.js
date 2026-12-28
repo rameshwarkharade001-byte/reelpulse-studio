@@ -1,6 +1,6 @@
 /**
- * In-Browser Video Export Engine (Canvas captureStream + Web Audio + MediaRecorder).
- * Zero FFmpeg.wasm / SharedArrayBuffer requirements — runs reliably on desktop and mobile browsers.
+ * Full-Length Local Video Exporter (Canvas captureStream + Mixed Web Audio + MediaRecorder).
+ * Supports both 9:16 (1080x1920 / 720x1280) and 16:9 (1920x1080 / 1280x720).
  */
 
 const MP4_CANDIDATES = [
@@ -17,14 +17,10 @@ const WEBM_CANDIDATES = [
   'video/webm'
 ];
 
-/**
- * Negotiate best natively supported MediaRecorder MIME type in the current browser.
- */
 export function detectBestMimeType(preferred = 'auto') {
   if (typeof MediaRecorder === 'undefined') {
     return { supported: false, mimeType: '', ext: 'webm', label: 'Unsupported' };
   }
-
   const ordered =
     preferred === 'mp4'
       ? [...MP4_CANDIDATES, ...WEBM_CANDIDATES]
@@ -43,101 +39,92 @@ export function detectBestMimeType(preferred = 'auto') {
       };
     }
   }
-
-  return {
-    supported: true,
-    mimeType: '',
-    ext: 'webm',
-    label: 'WebM (Browser Default)'
-  };
+  return { supported: true, mimeType: '', ext: 'webm', label: 'WebM (Default)' };
 }
 
 export function getExportCapabilities() {
   const hasRecorder = typeof MediaRecorder !== 'undefined';
-  const testCanvas = document.createElement('canvas');
-  const hasCapture = typeof testCanvas.captureStream === 'function';
+  const c = document.createElement('canvas');
+  const hasCapture = typeof c.captureStream === 'function';
   const mp4Native = hasRecorder && MP4_CANDIDATES.some((m) => MediaRecorder.isTypeSupported(m));
-  const webmNative = hasRecorder && WEBM_CANDIDATES.some((m) => MediaRecorder.isTypeSupported(m));
-  return { hasRecorder, hasCapture, mp4Native, webmNative };
+  return { hasRecorder, hasCapture, mp4Native };
 }
 
-/**
- * Render and record the reel canvas + synced audio into a downloadable Blob.
- */
-export async function exportVideo({
+export async function exportFullVideo({
   canvas,
-  mediaEl,
-  audioEngine,
-  duration,
-  fps = 30,
+  voiceoverEl,
+  audioMixer,
+  totalDuration,
   width = 1080,
   height = 1920,
+  fps = 30,
   bitrateMbps = 8,
   preferredFormat = 'auto',
-  muted = false,
+  includeAudio = true,
   renderSingleFrame,
   onProgress,
   signal
 }) {
   const cap = getExportCapabilities();
   if (!cap.hasRecorder || !cap.hasCapture) {
-    throw new Error('Your browser does not support Canvas MediaRecorder video export. Please try Chrome, Edge, Safari 16+, or Firefox.');
+    throw new Error('This browser does not support Canvas MediaRecorder video export. Try Chrome, Edge, Safari 16+, or Firefox.');
+  }
+
+  // Proactive CORS taint sanity check before recording starts
+  try {
+    canvas.getContext('2d').getImageData(0, 0, 1, 1);
+  } catch {
+    throw new Error('One or more images triggered a browser CORS restriction. Regenerate that scene or upload a local image.');
   }
 
   const format = detectBestMimeType(preferredFormat);
-  const prevWidth = canvas.width;
-  const prevHeight = canvas.height;
-  const prevLoop = mediaEl ? mediaEl.loop : false;
-  const prevRate = mediaEl ? mediaEl.playbackRate : 1;
+  const prevW = canvas.width;
+  const prevH = canvas.height;
+  const prevLoop = voiceoverEl ? voiceoverEl.loop : false;
 
-  // Resize canvas to target export resolution
   canvas.width = width;
   canvas.height = height;
 
   const canvasStream = canvas.captureStream(fps);
   const tracks = [...canvasStream.getVideoTracks()];
 
-  // Bind audio stream if media exists and isn't muted
-  if (mediaEl && !muted && audioEngine) {
-    audioEngine.ensureContext();
-    audioEngine.connectElement(mediaEl);
-    audioEngine.setVolume(1, false);
-    const audioTracks = audioEngine.getExportAudioTracks();
-    for (const at of audioTracks) {
-      tracks.push(at);
-    }
+  const shouldMixAudio = includeAudio && audioMixer && (voiceoverEl || audioMixer.ambientType !== 'none');
+  if (shouldMixAudio) {
+    audioMixer.ensureContext();
+    if (voiceoverEl) audioMixer.connectVoiceover(voiceoverEl);
+    audioMixer.setVolumes({ muted: false });
+    if (audioMixer.ambientType !== 'none') audioMixer.startAmbient();
+    const audioTracks = audioMixer.getExportAudioTracks();
+    for (const at of audioTracks) tracks.push(at);
   }
 
-  const combinedStream = new MediaStream(tracks);
-  const options = {
-    videoBitsPerSecond: Math.round(bitrateMbps * 1_000_000)
-  };
-  if (format.mimeType) options.mimeType = format.mimeType;
+  const stream = new MediaStream(tracks);
+  const opts = { videoBitsPerSecond: Math.round(bitrateMbps * 1_000_000) };
+  if (format.mimeType) opts.mimeType = format.mimeType;
 
   let recorder;
   try {
-    recorder = new MediaRecorder(combinedStream, options);
+    recorder = new MediaRecorder(stream, opts);
   } catch {
-    recorder = new MediaRecorder(combinedStream);
+    recorder = new MediaRecorder(stream);
   }
 
   const chunks = [];
   let finished = false;
   let rafId = 0;
   let timerId = 0;
-  let exportStartWall = performance.now();
-  let syntheticTime = 0;
+  let startWall = performance.now();
 
-  const safeCleanup = () => {
+  const cleanup = () => {
     cancelAnimationFrame(rafId);
     clearInterval(timerId);
-    canvas.width = prevWidth;
-    canvas.height = prevHeight;
-    if (mediaEl) {
-      mediaEl.loop = prevLoop;
-      mediaEl.playbackRate = prevRate;
-      mediaEl.pause();
+    canvas.width = prevW;
+    canvas.height = prevH;
+    if (voiceoverEl) {
+      voiceoverEl.loop = prevLoop;
+      voiceoverEl.pause();
     }
+    if (shouldMixAudio) audioMixer.stopAmbient();
     canvasStream.getTracks().forEach((t) => {
       try { t.stop(); } catch {}
     });
@@ -150,8 +137,8 @@ export async function exportVideo({
       if (recorder.state !== 'inactive') {
         try { recorder.stop(); } catch {}
       }
-      safeCleanup();
-      reject(new DOMException('Export canceled by user.', 'AbortError'));
+      cleanup();
+      reject(new DOMException('Export canceled.', 'AbortError'));
     };
 
     if (signal) {
@@ -159,22 +146,22 @@ export async function exportVideo({
       signal.addEventListener('abort', abortHandler, { once: true });
     }
 
-    recorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
     };
 
-    recorder.onerror = (ev) => {
+    recorder.onerror = (e) => {
       if (finished) return;
       finished = true;
-      safeCleanup();
-      reject(ev.error || new Error('MediaRecorder encountered an encoding error.'));
+      cleanup();
+      reject(e.error || new Error('MediaRecorder encoding error.'));
     };
 
     recorder.onstop = () => {
       if (signal) signal.removeEventListener('abort', abortHandler);
       if (finished) return;
       finished = true;
-      safeCleanup();
+      cleanup();
       const mime = format.mimeType || recorder.mimeType || 'video/webm';
       const blob = new Blob(chunks, { type: mime });
       const ext = mime.includes('mp4') ? 'mp4' : 'webm';
@@ -184,87 +171,75 @@ export async function exportVideo({
         ext,
         label: format.label,
         sizeBytes: blob.size,
-        duration
+        duration: totalDuration
       });
     };
 
     try {
-      // Seek media cleanly to 0 before starting recorder
-      if (mediaEl) {
-        mediaEl.loop = false;
-        mediaEl.playbackRate = 1;
-        mediaEl.pause();
+      if (voiceoverEl) {
+        voiceoverEl.loop = false;
+        voiceoverEl.playbackRate = 1;
+        voiceoverEl.pause();
         await new Promise((res) => {
-          if (Math.abs(mediaEl.currentTime) < 0.03) return res();
-          const onSeeked = () => res();
-          mediaEl.addEventListener('seeked', onSeeked, { once: true });
-          mediaEl.currentTime = 0;
-          setTimeout(res, 350);
+          if (Math.abs(voiceoverEl.currentTime) < 0.03) return res();
+          voiceoverEl.addEventListener('seeked', res, { once: true });
+          voiceoverEl.currentTime = 0;
+          setTimeout(res, 300);
         });
       }
 
-      // Draw initial frame before recording begins
-      renderSingleFrame(0, true);
-      recorder.start(100);
-      exportStartWall = performance.now();
+      renderSingleFrame(0);
+      recorder.start(120);
+      startWall = performance.now();
 
-      if (mediaEl) {
-        await mediaEl.play().catch(() => {});
+      if (voiceoverEl) {
+        await voiceoverEl.play().catch(() => {});
       }
 
       const tick = () => {
         if (finished) return;
+        const elapsed = (performance.now() - startWall) / 1000;
+        const cur = voiceoverEl && !voiceoverEl.paused ? Math.max(voiceoverEl.currentTime, elapsed * 0.995) : elapsed;
+        const clamped = Math.min(totalDuration, cur);
 
-        const elapsedWall = (performance.now() - exportStartWall) / 1000;
-        if (mediaEl) {
-          syntheticTime = mediaEl.currentTime || elapsedWall;
-        } else {
-          syntheticTime = elapsedWall;
-        }
+        renderSingleFrame(clamped);
 
-        const clampedT = Math.min(duration, syntheticTime);
-        renderSingleFrame(clampedT, true);
+        const percent = Math.min(100, Math.round((clamped / Math.max(0.1, totalDuration)) * 100));
+        onProgress?.({ percent, currentTime: clamped, duration: totalDuration, etaSec: Math.max(0, totalDuration - clamped) });
 
-        const pct = Math.min(100, Math.round((clampedT / duration) * 100));
-        const remaining = Math.max(0, duration - clampedT);
-        if (onProgress) onProgress({ percent: pct, currentTime: clampedT, duration, etaSec: remaining });
+        const ended = voiceoverEl
+          ? voiceoverEl.ended || clamped >= totalDuration - 0.04 || elapsed >= totalDuration + 1.4
+          : elapsed >= totalDuration;
 
-        const reachedEnd = mediaEl
-          ? mediaEl.ended || clampedT >= duration - 0.04 || elapsedWall >= duration + 1.2
-          : elapsedWall >= duration;
-
-        if (reachedEnd) {
+        if (ended) {
           if (recorder.state === 'recording') {
-            renderSingleFrame(duration, true);
+            renderSingleFrame(totalDuration);
             setTimeout(() => {
-              if (!finished && recorder.state === 'recording') {
-                recorder.stop();
-              }
-            }, 160);
+              if (!finished && recorder.state === 'recording') recorder.stop();
+            }, 180);
           }
           return;
         }
         rafId = requestAnimationFrame(tick);
       };
 
-      // Heartbeat guard in case tab backgrounding throttles rAF
       timerId = setInterval(() => {
         if (finished) return;
-        const elapsedWall = (performance.now() - exportStartWall) / 1000;
-        const cur = mediaEl ? mediaEl.currentTime : elapsedWall;
-        if (cur >= duration - 0.04 || elapsedWall >= duration + 1.5) {
+        const elapsed = (performance.now() - startWall) / 1000;
+        const cur = voiceoverEl ? voiceoverEl.currentTime : elapsed;
+        if (cur >= totalDuration - 0.04 || elapsed >= totalDuration + 1.5) {
           if (recorder.state === 'recording') {
-            renderSingleFrame(duration, true);
+            renderSingleFrame(totalDuration);
             recorder.stop();
           }
         }
-      }, 200);
+      }, 220);
 
       rafId = requestAnimationFrame(tick);
     } catch (err) {
       if (!finished) {
         finished = true;
-        safeCleanup();
+        cleanup();
         reject(err);
       }
     }

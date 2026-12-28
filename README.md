@@ -1,40 +1,37 @@
-# ReelPulse Studio
+# ReelPulse Studio — AI Text-to-Video & Voiceover-to-Video Studio
 
-**100% client-side Auto-Reels & Viral Caption Generator for YouTube Shorts, Instagram Reels, and video editors.**
-
-ReelPulse Studio runs entirely inside your browser using HTML5 Canvas, Web Audio API, and MediaRecorder. There is no backend server, no paid API, no cloud upload queue, and no fragile FFmpeg.wasm `SharedArrayBuffer` requirement — making it fast and reliable on both desktop and mobile browsers and deployable directly on Vercel free tier.
+A 100% client-side, zero-backend **AI Text-to-Video & Voiceover-to-Video Studio** for YouTube Shorts, Instagram Reels, and long-form YouTube creators. Runs entirely in the browser with **zero paid API keys**, **zero server queues**, and **one-click Vercel free-tier deployment**.
 
 ---
 
-## Key Features
+## Core Capabilities
 
-- **Media Input & 9:16 Vertical Canvas Preview**
-  - Upload MP4, WebM, or MOV video clips with `Cover Fill` or cinematic `Fit + Blur BG` framing for horizontal 16:9 clips.
-  - Or upload voiceover/music audio paired with a custom background image or 6 animated canvas gradient backdrops.
-  - Built-in **Demo Reel** generator synthesizes a real studio audio track (WAV PCM) so you can preview waveform sync, animations, and full export with zero file uploads.
-  - Interactive scaled `1080×1920` canvas preview with play/pause, loop, speed controls, fullscreen, audio waveform scrubber, and vertical drag-to-reposition captions.
+### 1. Two Video Generation Modes + Dual Aspect Ratios
+- **Script-to-Video (Any Length):** Paste a 30-second Reel hook or a multi-minute YouTube story script. The engine splits it into sentence-aware timed visual scenes (1–2 sentences per scene) with editable narration, duration, visual prompts, and motion direction.
+- **Voiceover-to-Video:** Upload an audio voiceover (`MP3`, `WAV`, `M4A`, `OGG`) alongside your script. ReelPulse decodes the exact audio duration and automatically syncs every generated scene and caption block across the full timeline.
+- **Aspect Ratio Toggle:** Instant switching between **`9:16` (`1080×1920` Shorts/Reels)** and **`16:9` (`1920×1080` YouTube Long-Form)** (plus fast `720p` draft export options).
 
-- **Viral Animated Captions Engine**
-  - **Auto-Chunker**: Paste any script and automatically split it into punchy 1–5 word blocks (default 3) with speech-weighted, punctuation-aware timing synced to your media duration.
-  - **SRT / VTT Import & Export**: Load standard `.srt`/`.vtt` timestamped files or paste cues directly, edit blocks inline (split, add, delete, adjust start/end timestamps), shift global timing offset (`-2.5s` to `+2.5s`), and export `.srt` subtitles anytime.
-  - **4 One-Click Viral Presets**:
-    - `Hormozi Bold` — Heavy black outline, uppercase display, yellow/white active pop-in highlight
-    - `Neon Cyber` — Cyan and crimson-magenta dual-pass kinetic neon glow
-    - `Minimal Glass` — Frosted translucent glass card with active highlight pill
-    - `Fire Red` — Ultra-bold condensed impact type with skewed crimson active word badge
+### 2. Free Real AI Visuals (Pollinations.ai) + Zero-Taint Pipeline
+Generates unique scene imagery directly from **`https://image.pollinations.ai/prompt/{encodedPrompt}?width={w}&height={h}&nologo=true&seed={seed}`** using CORS-safe `fetch` → `Blob` → `blob:` object URLs so HTML5 Canvas export **never** hits CORS tainting errors.
+- Includes automatic retry backoff (honoring `Retry-After` on HTTP `429`), per-scene concurrency throttling, and unique style-matched procedural atmospheric fallback art if offline or throttled.
+- Per-scene **Regenerate Scene** (new random seed) and **Upload Custom Image** controls.
 
-- **Retention Boosters**
-  - Animated progress bar (`Off`, `Top`, `Bottom`, `Both`) with custom color and height controls.
-  - Subtle Auto-Zoom / Ken Burns motion (`Zoom In`, `Zoom Out`, `Pulse & Pan`) with intensity slider.
-  - Live Web Audio equalizer waveform overlay synced to playback audio.
-  - Contrast vignette toggle for crisp caption readability over bright footage.
-  - Preview-only **Safe-Zone Overlay Guides** (`Instagram Reels`, `YouTube Shorts`, `TikTok`) — automatically excluded during video export.
+**6 One-Click Viral Style Presets:**
+1. **Dark Horror** — Eerie volumetric fog, cold moonlight, subtle camera shake & drone audio
+2. **3D Storytime / Cartoon** — Expressive stylized 3D animated scene lighting
+3. **Anime** — High-detail anime key visual with dramatic rim light
+4. **Cyberpunk / Tech** — Rain-slicked neon reflections and futuristic pulse audio
+5. **Dark Motivation** — Moody luxury monochrome & gold rim lighting
+6. **Cinematic Documentary** — Photorealistic 8K 35mm film still aesthetic
 
-- **1-Click Local Render & Download**
-  - Real-time local encoding via `canvas.captureStream()` + Web Audio `MediaStreamDestination` + `MediaRecorder`.
-  - Automatically negotiates native **MP4 (H.264/AAC)** where supported (modern Chrome/Edge/Safari) or **WebM (VP9/VP8/Opus)**.
-  - Selectable resolution (`1080×1920 HD` or `720×1280 Fast`), frame rate (`30` or `60 fps`), and bitrate (`4–14 Mbps`).
-  - Live progress ring, ETA, cancel button, inline video preview player, and one-click download.
+### 3. Real Motion, VFX & Dual-Track Web Audio Engine
+- **Motion & Transitions:** Smooth per-scene Ken Burns (`zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `pulse`), configurable crossfade transitions (`0.0s–1.2s`), optional Horror/Action camera shake, dark vignette, animated tiled 35mm film grain overlay, and sharp progress bar.
+- **Kinetic Captions:** Toggleable on/off, `Word-by-Word` or `Phrase` mode, 4 caption styles (`Bold Pop`, `Gold Authority`, `Neon Edge`, `Glass Subtitle`), vertical position & font scale sliders, and preview-only safe-zone guides.
+- **Procedural Ambient Audio (Web Audio API):** Optional synthesized background soundscapes (`Dark Horror Drone`, `Lo-Fi Ambient`, `Tech Pulse`, or `None`) mixed cleanly with uploaded voiceover audio with independent volume sliders.
+
+### 4. Local Full-Length Export (`MediaRecorder`)
+- Real-time canvas playback preview with click-to-play, prev/next scene navigation, and multi-scene thumbnail timeline scrubbing.
+- 1-click **Render & Download Video** (`MP4` H.264/AAC where supported natively, else `WebM` VP9/VP8/Opus) with circular/linear progress, ETA, cancel button, inline video preview, and `.SRT` subtitle download.
 
 ---
 
@@ -45,7 +42,7 @@ npm install
 npm run dev
 ```
 
-Build and preview the production bundle locally:
+Build and preview the production bundle:
 
 ```bash
 npm run build
@@ -56,10 +53,9 @@ npm run preview
 
 ## Deploy on Vercel (Free Tier)
 
-1. Push this repository to GitHub.
+1. Push to GitHub.
 2. Import the repository into Vercel.
-3. Vercel automatically detects Vite via `vercel.json` (`npm run build` -> `dist/`).
-4. Zero environment variables required.
+3. `vercel.json` configures Vite static output (`npm run build` → `dist/`) with zero environment variables required.
 
 ---
 
@@ -67,22 +63,23 @@ npm run preview
 
 ```text
 reelpulse-studio/
-├── index.html               # HTML shell, SEO meta tags, Google Fonts
-├── vite.config.js           # Vite production build config
-├── vercel.json              # Vercel static routing & security headers
-├── package.json             # Zero runtime dependencies (Vite devDependency only)
+├── index.html                   # Obsidian shell, metadata & Google Fonts
+├── vite.config.js               # Static Vite build configuration
+├── vercel.json                  # Vercel SPA routing & security headers
+├── package.json                 # Zero runtime dependencies (Vite dev only)
 └── src/
-    ├── main.js              # Landing view, studio workspace, state & shortcuts
+    ├── main.js                  # Landing view, studio workspace & state
     ├── styles/
-    │   └── main.css         # Dark glassmorphism design system & responsive layout
+    │   └── main.css             # Veltrix-inspired obsidian design system
     ├── ui/
-    │   └── icons.js         # Monochrome inline SVG icon library
+    │   └── icons.js             # Monochrome inline SVG icon library
     └── engine/
-        ├── presets.js       # 4 viral caption presets & animated gradients
-        ├── captions.js      # Auto-chunker, SRT/VTT parser & exporter
-        ├── audio.js         # Web Audio graph, waveform peaks & WAV demo synth
-        ├── renderer.js      # 1080x1920 HTML5 Canvas compositor
-        └── exporter.js      # MediaRecorder + captureStream local video exporter
+        ├── styles.js            # 6 AI style presets, caption styles & samples
+        ├── scenes.js            # Script splitter, voiceover sync & SRT export
+        ├── aiImages.js          # Pollinations.ai blob fetcher + fallback art
+        ├── ambientAudio.js      # Dual-track Web Audio voiceover + soundscapes
+        ├── renderer.js          # 9:16/16:9 Canvas VFX & caption compositor
+        └── exporter.js          # Zero-taint MediaRecorder video exporter
 ```
 
 ---
@@ -92,9 +89,9 @@ reelpulse-studio/
 | Key | Action |
 | :--- | :--- |
 | `Space` | Play / Pause |
-| `←` / `→` | Seek ±1 second |
-| `S` | Toggle Safe-Zone Overlay |
-| `R` | Jump to Start |
+| `[` / `]` | Previous / Next Scene |
+| `←` / `→` | Seek ±2 seconds |
+| `S` | Toggle Safe-Zone Guide |
 
 ---
 
